@@ -83,6 +83,16 @@ export interface NeonSetting {
   pulseAmount: number;
 }
 
+/** Marquee mode: text scrolls as one wide line, in every effect. */
+export interface ScrollSetting {
+  enabled: boolean;
+  /** Base speed in CSS pixels per second. */
+  speed: number;
+  /** Audio boost: speed multiplies up to 3x on this band. */
+  speedBand: Band;
+  speedAmount: number;
+}
+
 export interface TextRitualConfig {
   fftSmoothing: number;
   sensitivity: { low: number; mid: number; high: number };
@@ -95,6 +105,7 @@ export interface TextRitualConfig {
   hue: number;
   /** 0 = hard clear each frame, towards 1 = long motion trails. */
   trail: number;
+  scroll: ScrollSetting;
   ascii: AsciiSetting;
   points: PointsSetting;
   glitch: GlitchSetting;

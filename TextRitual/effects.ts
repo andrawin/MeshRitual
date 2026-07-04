@@ -13,6 +13,16 @@ export interface FxState {
   glitchEnv: number;
   /** Previous beat-band value for rising-edge detection. */
   prevBeat: number;
+  /** Marquee scroll offset in device pixels. */
+  scrollX: number;
+}
+
+/** Canvas-sized text sources the buffer effects draw from (frame-composed when scrolling). */
+export interface FxSrc {
+  c: HTMLCanvasElement;
+  r: HTMLCanvasElement;
+  g: HTMLCanvasElement;
+  b: HTMLCanvasElement;
 }
 
 /** Everything an effect gets for one frame. */
@@ -26,15 +36,32 @@ export interface FxContext {
   bands: Bands;
   cfg: TextRitualConfig;
   raster: TextRaster;
+  src: FxSrc;
+  /** Canvas-sized scratch canvas (neon hue tinting). */
+  work: HTMLCanvasElement;
   state: FxState;
+  /** Marquee wrap width in device px; 0 when not scrolling. */
+  scrollW: number;
 }
 
-const bandVal = (bands: Bands, band: Band, amount: number) =>
+export const bandVal = (bands: Bands, band: Band, amount: number) =>
   band === 'none' ? 0 : (bands as any)[band] * amount;
 
 const frac = (n: number) => n - Math.floor(n);
 /** Cheap deterministic hash in [0, 1) — stable per (index, tick). */
 const hash = (n: number) => frac(Math.sin(n * 127.1) * 43758.5453);
+
+/** Maps a raster x-coordinate through the marquee scroll (identity when off). */
+function makeWrap(fx: FxContext): (x: number) => number {
+  if (!fx.scrollW) return (x) => x;
+  const W = fx.scrollW;
+  const sx = fx.state.scrollX;
+  return (x) => {
+    let v = (x - sx + W / 2) % W;
+    if (v < 0) v += W;
+    return v - W / 2;
+  };
+}
 
 /* ----------------------------- ASCII ----------------------------- */
 
@@ -54,6 +81,7 @@ export function drawAscii(fx: FxContext) {
   const ramp = RAMPS[a.ramp] || RAMPS.classic;
   const n = ramp.length;
   const cell = raster.cellPx;
+  const wrap = makeWrap(fx);
 
   ctx.font = `bold ${cell}px "Courier New", ui-monospace, monospace`;
   ctx.textAlign = 'center';
@@ -66,6 +94,9 @@ export function drawAscii(fx: FxContext) {
 
   for (let i = 0; i < raster.cells.length; i++) {
     const c = raster.cells[i];
+    const bx = wrap(c.x);
+    if (Math.abs(bx) > cx + cell * 2) continue;
+
     let idx = Math.min(n - 1, Math.round(c.cov * (n - 1) * (0.6 + pulse * 0.8)));
     if (scr > 0.02 && hash(i * 13.13 + tick * 7.77) < scr * 0.5) {
       idx = 1 + Math.floor(hash(i * 3.31 + tick * 3.1) * (n - 1));
@@ -77,7 +108,7 @@ export function drawAscii(fx: FxContext) {
     const hue = a.colored ? (cfg.hue + c.cov * 90 + t * 20) % 360 : cfg.hue;
     const light = Math.min(88, 30 + c.cov * 45 + pulse * 25);
     ctx.fillStyle = `hsl(${hue | 0},${a.colored ? 90 : 70}%,${light | 0}%)`;
-    ctx.fillText(ramp[idx], cx + c.x + jx, cy + c.y + jy);
+    ctx.fillText(ramp[idx], cx + bx + jx, cy + c.y + jy);
   }
 }
 
@@ -90,6 +121,7 @@ export function drawPoints(fx: FxContext) {
   const wave = bandVal(bands, p.waveBand, p.waveAmount);
   const swirl = bandVal(bands, p.swirlBand, p.swirlAmount);
   const sizeV = bandVal(bands, p.sizeBand, p.sizeAmount);
+  const wrap = makeWrap(fx);
 
   state.rot += fx.dt * (p.rotateSpeed * 0.35 + swirl * 2.2);
   const cos = Math.cos(state.rot);
@@ -101,12 +133,16 @@ export function drawPoints(fx: FxContext) {
   const size0 = p.size * fx.dpr;
   const cx = fx.w / 2;
   const cy = fx.h / 2;
+  const cull = fx.w * 0.75;
 
   ctx.globalCompositeOperation = 'lighter';
   for (const pt of raster.points) {
+    const bx = wrap(pt.x);
+    if (Math.abs(bx) > cull) continue;
+
     const z0 = pt.z * depthPx;
-    let x = pt.x * cos - z0 * sin;
-    let z = pt.x * sin + z0 * cos;
+    let x = bx * cos - z0 * sin;
+    let z = bx * sin + z0 * cos;
     let y = pt.y;
 
     z += Math.sin(pt.x * 0.012 + fx.t * 2.5 + pt.phase * 6.283) * wave * depthPx * 1.2;
@@ -126,7 +162,7 @@ export function drawPoints(fx: FxContext) {
 /* ---------------------------- Glitch ----------------------------- */
 
 export function drawGlitch(fx: FxContext) {
-  const { ctx, cfg, raster, bands, state, w, h, dpr } = fx;
+  const { ctx, cfg, src, bands, state, w, h, dpr } = fx;
   const g = cfg.glitch;
 
   // Beat burst: rising edge of the trigger band past the threshold.
@@ -146,12 +182,12 @@ export function drawGlitch(fx: FxContext) {
   const off = rgb * 14 * dpr;
   if (off > 0.6) {
     ctx.globalCompositeOperation = 'lighter';
-    ctx.drawImage(raster.tintR, -off, (Math.random() - 0.5) * env * 8 * dpr);
-    ctx.drawImage(raster.tintG, 0, 0);
-    ctx.drawImage(raster.tintB, off, (Math.random() - 0.5) * env * 8 * dpr);
+    ctx.drawImage(src.r, -off, (Math.random() - 0.5) * env * 8 * dpr);
+    ctx.drawImage(src.g, 0, 0);
+    ctx.drawImage(src.b, off, (Math.random() - 0.5) * env * 8 * dpr);
     ctx.globalCompositeOperation = 'source-over';
   } else {
-    ctx.drawImage(raster.buffer, 0, 0);
+    ctx.drawImage(src.c, 0, 0);
   }
 
   // Horizontal slice displacement of the composed frame.
@@ -172,7 +208,7 @@ export function drawGlitch(fx: FxContext) {
     const sy = Math.random() * (h - bh);
     const dx = sx + (Math.random() - 0.5) * block * w * 0.1;
     const dy = sy + (Math.random() - 0.5) * block * h * 0.06;
-    ctx.drawImage(raster.buffer, sx, sy, bw, bh, dx, dy, bw, bh);
+    ctx.drawImage(src.c, sx, sy, bw, bh, dx, dy, bw, bh);
   }
 
   // Scanline static while a burst is decaying.
@@ -187,7 +223,7 @@ export function drawGlitch(fx: FxContext) {
 /* ----------------------------- Wave ------------------------------ */
 
 export function drawWave(fx: FxContext) {
-  const { ctx, cfg, raster, bands, w, h, dpr, t } = fx;
+  const { ctx, cfg, src, bands, w, h, dpr, t } = fx;
   const wv = cfg.wave;
   const amp = bandVal(bands, wv.ampBand, wv.ampAmount) * Math.min(w, h) * 0.08;
   const chroma = bandVal(bands, wv.chromaBand, wv.chromaAmount) * 10 * dpr;
@@ -201,22 +237,22 @@ export function drawWave(fx: FxContext) {
     for (let y = 0; y < h; y += strip) {
       const dx = Math.sin((y / dpr) * 0.02 * wv.freq + phase) * amp;
       if (split) {
-        ctx.drawImage(raster.tintR, 0, y, w, strip, dx - chroma, y, w, strip);
-        ctx.drawImage(raster.tintG, 0, y, w, strip, dx, y, w, strip);
-        ctx.drawImage(raster.tintB, 0, y, w, strip, dx + chroma, y, w, strip);
+        ctx.drawImage(src.r, 0, y, w, strip, dx - chroma, y, w, strip);
+        ctx.drawImage(src.g, 0, y, w, strip, dx, y, w, strip);
+        ctx.drawImage(src.b, 0, y, w, strip, dx + chroma, y, w, strip);
       } else {
-        ctx.drawImage(raster.buffer, 0, y, w, strip, dx, y, w, strip);
+        ctx.drawImage(src.c, 0, y, w, strip, dx, y, w, strip);
       }
     }
   } else {
     for (let x = 0; x < w; x += strip) {
       const dy = Math.sin((x / dpr) * 0.02 * wv.freq + phase) * amp;
       if (split) {
-        ctx.drawImage(raster.tintR, x, 0, strip, h, x, dy - chroma, strip, h);
-        ctx.drawImage(raster.tintG, x, 0, strip, h, x, dy, strip, h);
-        ctx.drawImage(raster.tintB, x, 0, strip, h, x, dy + chroma, strip, h);
+        ctx.drawImage(src.r, x, 0, strip, h, x, dy - chroma, strip, h);
+        ctx.drawImage(src.g, x, 0, strip, h, x, dy, strip, h);
+        ctx.drawImage(src.b, x, 0, strip, h, x, dy + chroma, strip, h);
       } else {
-        ctx.drawImage(raster.buffer, x, 0, strip, h, x, dy, strip, h);
+        ctx.drawImage(src.c, x, 0, strip, h, x, dy, strip, h);
       }
     }
   }
@@ -227,7 +263,7 @@ export function drawWave(fx: FxContext) {
 /* ----------------------------- Neon ------------------------------ */
 
 export function drawNeon(fx: FxContext) {
-  const { ctx, cfg, raster, bands, w, h, dpr, t } = fx;
+  const { ctx, cfg, src, bands, w, h, dpr, t } = fx;
   const nn = cfg.neon;
   const glow = bandVal(bands, nn.glowBand, nn.glowAmount);
   const flick = bandVal(bands, nn.flickerBand, nn.flickerAmount);
@@ -235,10 +271,9 @@ export function drawNeon(fx: FxContext) {
   const hue = (cfg.hue + t * nn.hueSpeed * 25) % 360;
 
   // Hue-tint the text into the scratch canvas.
-  const wctx = raster.work.getContext('2d')!;
-  wctx.globalCompositeOperation = 'source-over';
-  wctx.clearRect(0, 0, w, h);
-  wctx.drawImage(raster.buffer, 0, 0);
+  const wctx = fx.work.getContext('2d')!;
+  wctx.globalCompositeOperation = 'copy';
+  wctx.drawImage(src.c, 0, 0);
   wctx.globalCompositeOperation = 'source-in';
   wctx.fillStyle = `hsl(${hue | 0},100%,65%)`;
   wctx.fillRect(0, 0, w, h);
@@ -251,18 +286,18 @@ export function drawNeon(fx: FxContext) {
   ctx.globalAlpha = alpha;
   ctx.shadowColor = `hsl(${hue | 0},100%,60%)`;
   ctx.shadowBlur = (12 + glow * 70) * dpr;
-  ctx.drawImage(raster.work, 0, 0);
-  ctx.drawImage(raster.work, 0, 0); // stacked pass for a hotter halo
+  ctx.drawImage(fx.work, 0, 0);
+  ctx.drawImage(fx.work, 0, 0); // stacked pass for a hotter halo
 
   if (pulse > 0.02) {
     const sc = 1 + pulse * 0.08;
     ctx.globalAlpha = alpha * 0.35;
-    ctx.drawImage(raster.work, (w - w * sc) / 2, (h - h * sc) / 2, w * sc, h * sc);
+    ctx.drawImage(fx.work, (w - w * sc) / 2, (h - h * sc) / 2, w * sc, h * sc);
   }
 
   // White-hot tube core on top.
   ctx.shadowBlur = 0;
   ctx.globalAlpha = Math.min(1, alpha + 0.1) * 0.9;
-  ctx.drawImage(raster.buffer, 0, 0);
+  ctx.drawImage(src.c, 0, 0);
   ctx.restore();
 }

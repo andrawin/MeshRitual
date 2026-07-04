@@ -48,13 +48,23 @@ ghost that swells with the beat.
 Global **Scene** controls: base hue and **Trails** (translucent clear for
 motion smear — great with Points and Glitch).
 
+## Scroll (ticker) mode
+
+Turn on **Scroll (ticker)** in the Text group and the whole text — including
+multi-line paragraphs — is laid out as one big single line that scrolls across
+the screen as a marquee, in every effect. **Scroll Speed** sets the base rate
+and **Speed Boost** wires an audio band into it (up to 3× on hits). This is
+also the best way to display long text: in fit mode a many-line paragraph
+must shrink to fit the screen (sampling density auto-adjusts to keep it
+legible, but small is small); the ticker keeps the glyphs large.
+
 ## Architecture
 
 | File | Responsibility |
 | --- | --- |
 | `analyser.ts` | Web Audio `AnalyserNode` FFT wrapper (shared with MeshRitual) |
 | `audio-bands.ts` | Splits FFT into Low/Mid/High, sensitivity + noise gate (shared) |
-| `text-raster.ts` | Rasterizes the text once: white buffer, RGB-tinted copies, point samples, ASCII cell coverage |
+| `text-raster.ts` | Rasterizes the text once: white buffer (fit block or wide scroll strip), RGB-tinted copies, point samples, ASCII cell coverage |
 | `effects.ts` | The five per-frame effect renderers + shared FX state |
 | `text-view.ts` | Fullscreen canvas: render loop, trails, raster cache, effect dispatch |
 | `main.ts` | Lit UI: text input, mode toggle, per-effect band wiring, MIDI, metering |
@@ -75,9 +85,10 @@ npm install
 npm run dev
 ```
 
-Open the gear → type your text → pick an effect → **Ignite Audio** → play
-sound near the mic. Try `Glitch` with the beat burst on Low, or `Points`
-with Trails up.
+Then open **http://localhost:8891** in your browser (the dev server doesn't
+auto-open one). Open the gear → type your text → pick an effect →
+**Ignite Audio** → play sound near the mic. Try `Glitch` with the beat burst
+on Low, or `Points` with Trails up.
 
 ## Notes / extending
 

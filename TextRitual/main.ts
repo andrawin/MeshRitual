@@ -27,6 +27,12 @@ function defaultConfig(): TextRitualConfig {
     textScale: 1.0,
     hue: 190,
     trail: 0.35,
+    scroll: {
+      enabled: false,
+      speed: 120,
+      speedBand: 'none',
+      speedAmount: 1.0,
+    },
     ascii: {
       cell: 14,
       ramp: 'classic',
@@ -116,6 +122,7 @@ export class TextRitualApp extends LitElement {
         ...p,
         sensitivity: { ...base.sensitivity, ...(p.sensitivity || {}) },
         thresholds: { ...base.thresholds, ...(p.thresholds || {}) },
+        scroll: { ...base.scroll, ...(p.scroll || {}) },
         ascii: { ...base.ascii, ...(p.ascii || {}) },
         points: { ...base.points, ...(p.points || {}) },
         glitch: { ...base.glitch, ...(p.glitch || {}) },
@@ -316,6 +323,7 @@ export class TextRitualApp extends LitElement {
       'points.size': { min: 1, max: 10 },
       'points.depth': { min: 0, max: 2 },
       'points.rotateSpeed': { min: 0, max: 5 },
+      'scroll.speed': { min: 10, max: 600 },
       'wave.freq': { min: 0.2, max: 5 },
       'wave.speed': { min: 0, max: 5 },
       'neon.hueSpeed': { min: 0, max: 5 },
@@ -612,6 +620,16 @@ export class TextRitualApp extends LitElement {
             </select>
           </div>
           ${this.renderSlider('Size', 'textScale', 0.2, 2, 0.05)}
+          <div class="control-row"><label>Scroll (ticker)</label>
+            <input type="checkbox" ?checked=${this.config.scroll.enabled}
+              @change=${(e: any) => this.updateConfig('scroll.enabled', e.target.checked)} />
+          </div>
+          ${this.config.scroll.enabled
+            ? html`
+                ${this.renderSlider('Scroll Speed', 'scroll.speed', 10, 600, 5)}
+                ${this.renderBandAmount('Speed Boost', 'scroll.speed')}
+              `
+            : ''}
         </div>
 
         <!-- MODE -->
