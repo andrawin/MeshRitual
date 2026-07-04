@@ -85,8 +85,10 @@ npm install
 npm run dev
 ```
 
-Then open **http://localhost:8891** in your browser (the dev server doesn't
-auto-open one). Open the gear → type your text → pick an effect →
+The dev server auto-opens a chromeless **app-mode window** (no URL or
+bookmark bars — a clean visualizer surface) via Chrome/Chromium/Edge,
+falling back to your default browser; it's also reachable at
+**http://localhost:8891**. Open the gear → type your text → pick an effect →
 **Ignite Audio** → play sound near the mic. Try `Glitch` with the beat burst
 on Low, or `Points` with Trails up.
 
