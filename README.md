@@ -3,6 +3,9 @@
 Upload a **`.glb`** model, break it apart, and make each piece **audio-reactive**.
 Built on the same audio + element-allocation backbone as FrameRitual / ShaderRitual.
 
+> Sibling app: [**TextRitual**](./TextRitual/) — the same backbone pointed at
+> typed text instead of meshes (ASCII, point cloud, glitch, wave, neon).
+
 Two engine modes:
 
 ### 1. Split by Parts

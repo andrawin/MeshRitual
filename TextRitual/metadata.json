@@ -1,0 +1,8 @@
+{
+  "name": "Text Ritual",
+  "description": "Type text and render it through five audio-reactive effects: ASCII, point cloud, glitch, liquid wave, and neon.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "prompt": ""
+}
